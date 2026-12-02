@@ -1,0 +1,23 @@
+# Secrets
+.env
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Runtime data and logs (keep folder structure with .gitkeep files)
+data/bronze/*
+!data/bronze/.gitkeep
+data/silver/*
+!data/silver/.gitkeep
+data/gold/*
+!data/gold/.gitkeep
+logs/*
+!logs/.gitkeep
+
+# Editor / OS
+.vscode/
+.idea/
+.DS_Store

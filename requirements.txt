@@ -1,0 +1,15 @@
+# HTTP requests and API ingestion
+requests
+
+# Data cleaning and transformation
+pandas
+
+# Database connection and ORM
+SQLAlchemy
+psycopg[binary]
+
+# Environment variable management
+python-dotenv
+
+
+## Note: No specific version numbers are specified to allow docker to use the most compatible versions.
