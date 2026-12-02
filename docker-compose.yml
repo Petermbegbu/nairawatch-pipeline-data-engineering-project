@@ -1,0 +1,139 @@
+
+name: nairawatch_compose  # docker-compose project name
+
+# Shared configuration for all Airflow services
+x-airflow-common: &airflow-common
+  image: nairawatch-image:0.1   # Custom image built from Dockerfile
+
+  environment: &airflow-common-env
+    # Airflow uses LocalExecutor to run tasks
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+
+    # Airflow's own metadata database
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:${POSTGRES_PORT}/${AIRFLOW_POSTGRES_DB}
+
+    # Airflow security settings
+    AIRFLOW__CORE__FERNET_KEY: ${AIRFLOW_FERNET_KEY}
+    AIRFLOW__API__SECRET_KEY: ${AIRFLOW_API_SECRET_KEY}
+    AIRFLOW__API_AUTH__JWT_SECRET: ${AIRFLOW_JWT_SECRET}
+
+    # Internal Airflow task communication
+    AIRFLOW__CORE__EXECUTION_API_SERVER_URL: http://airflow-apiserver:8080/execution/
+
+    # General settings
+    AIRFLOW__CORE__LOAD_EXAMPLES: "false"
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: "true"
+
+    # Allows Airflow to find your Python source files
+    PYTHONPATH: /opt/airflow
+
+    # NairaWatch application database
+    NAIRAWATCH_DB_URL: postgresql+psycopg://${POSTGRES_USER}:${POSTGRES_PASSWORD}@postgres:${POSTGRES_PORT}/${NAIRAWATCH_POSTGRES_DB}
+
+  # Volumes connect folders on our computer to folders inside the containers. 
+  # This allows us to edit files on our computer and have the changes reflected inside the containers.
+  # (This Bind mount happens during airflow container creation, and its a two-way data flow between the host and the container)
+  volumes:
+    - ./dags:/opt/airflow/dags
+    - ./src:/opt/airflow/src
+    - ./data:/opt/airflow/data
+    - ./logs:/opt/airflow/logs
+    - ./sql:/opt/airflow/sql
+
+  # The 'depends_on' option ensures that the Airflow services wait for the PostgreSQL service 
+  # to be healthy before starting the 'services'.
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+
+
+
+services:
+
+  # PostgreSQL database server
+  postgres:
+    image: postgres:16
+
+    # PostgreSQL creates a database for airflow using these environment variables. 
+    # The database name, user, and password are defined in the .env file.
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      POSTGRES_DB: ${AIRFLOW_POSTGRES_DB}
+
+    # The 'volumes' option here allows us to persist the PostgreSQL data on our computer,
+    # so that it is not lost when the container is stopped or removed. 
+    # (This is also bind mount, but happens during postgres container creation)
+    volumes:
+      - postgres_data:/var/lib/postgresql/data  # Persist PostgreSQL data (data flows both ways between the host and the container)
+      - ./sql/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro  # Initialize the database with our custom SQL script (data flows one way, left-to-right, from the host to the container, ro read-only)
+
+    # The 'healthcheck' option allows Docker to check if the PostgreSQL service is healthy and ready to accept connections.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s        # Check every 10 seconds
+      timeout: 5s          # Wait up to 5 seconds for a response
+      start_period: 0s     # Wait 0 seconds before starting health checks (the 1st or 2nd check should pass before hitting 5 retries.)
+      retries: 5           # Retry up to 5 times before considering the service unhealthy
+
+    restart: unless-stopped     # Restart the PostgreSQL service on crash or reboot, but not when explicitly stopped.
+
+
+
+  # Initialise Airflow's metadata database
+  airflow-init:
+    <<: *airflow-common         # Use the shared configuration defined above
+    entrypoint: /bin/bash       # Use bash as the entrypoint to run multiple commands
+    command:
+      - -c                      # Tells bash to execute the next commands
+      - airflow db migrate      # This creates or updates the required database structures.
+    restart: "no"               # Do not restart this service automatically, as it is a one-time initialization task.
+
+
+
+  # Airflow web interface and API
+  airflow-apiserver:
+    <<: *airflow-common       # Use the shared configuration defined above
+    command: api-server       # Start the Airflow API server
+    ports:
+      - "8080:8080"           # connects host port 8080 to container port 8080 (HOST_PORT:CONTAINER_PORT), allowing us to access the Airflow web interface at http://localhost:8080
+    depends_on:
+      airflow-init:           # Ensure that the Airflow initialization is complete before starting the API server
+        condition: service_completed_successfully   
+    restart: unless-stopped   # Restart the API server on crash or reboot, but not when explicitly stopped.
+
+
+
+  # Schedules and executes pipeline tasks
+  airflow-scheduler:
+    <<: *airflow-common        # Use the shared configuration defined above
+    command: scheduler         # Run the Airflow scheduler, which monitors DAGs and triggers tasks
+    depends_on:
+      airflow-init:            # Ensure that the Airflow initialization is complete before starting the scheduler
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+
+  # Reads and processes DAG files
+  airflow-dag-processor:
+    <<: *airflow-common        # Use the shared configuration defined above
+    command: dag-processor     # Run the Airflow DAG processor, which reads your Python DAG files, parses them into workflow structures, and saves their metadata to Airflow's database.
+    depends_on:
+      airflow-init:            # Ensure that the Airflow initialization is complete before starting the DAG processor
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+
+  # Handles deferred and asynchronous tasks
+  airflow-triggerer:
+    <<: *airflow-common         # Use the shared configuration defined above
+    command: triggerer          # Starts the Airflow triggerer, which handles deferred and asynchronous tasks.
+    depends_on:
+      airflow-init:             # Ensure that the Airflow initialization is complete before starting the triggerer
+        condition: service_completed_successfully
+    restart: unless-stopped
+
+# Persistent PostgreSQL storage
+volumes: 
+  postgres_data:                # This is a docker managed persistent volume that will store PostgreSQL data, ensuring that it is not lost when the container is stopped or removed.
