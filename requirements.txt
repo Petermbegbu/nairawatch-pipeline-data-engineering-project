@@ -11,5 +11,8 @@ psycopg[binary]
 # Environment variable management
 python-dotenv
 
+# Date and time handling
+tzdata
+
 
 ## Note: No specific version numbers are specified to allow docker to use the most compatible versions.
