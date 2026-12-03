@@ -2,34 +2,15 @@
 # 1. IMPORTS
 # ==========================================
 
-from datetime import date, datetime, timedelta
-from pathlib import Path
-from zoneinfo import ZoneInfo
+from datetime import datetime, timedelta
 import requests
-import time
+from src.config import ( BASE_CURRENCIES, BRONZE_DIR, FALLBACK_API_URL, HISTORICAL_DAYS, 
+                         LAGOS_TIMEZONE, LATEST_API_URL, PRIMARY_API_URL)
 
 # ==========================================
 # 2. PROJECT CONFIGURATION AND CONSTANTS
 # ==========================================
-
-# Find the root directory of the project 
-# (absolute path to the parent of the parent directory of this file)
-PROJECT_ROOT = Path(__file__).resolve().parent.parent
-
-# Define our data and log directories
-DATA_DIR = PROJECT_ROOT / "data"
-BRONZE_DIR = DATA_DIR / "bronze"
-LOG_DIR = PROJECT_ROOT / "logs"
-
-HISTORICAL_DAYS = 60                               # Historical extraction number
-BASE_CURRENCIES = ["USD", "GBP", "EUR", "CNY"]     # Currencies we want to monitor
-TARGET_CURRENCY = "NGN"                            # Currency we want to compare against
-LAGOS_TIMEZONE = ZoneInfo("Africa/Lagos")           # Lagos timezone
-
-PRIMARY_API_URL = "https://cdn.jsdelivr.net/npm/@fawazahmed0/currency-api@{date}/v1/currencies/{base}.json"
-FALLBACK_API_URL = "https://{date}.currency-api.pages.dev/v1/currencies/{base}.json"   # Backup API host
-LATEST_API_URL = "https://open.er-api.com/v6/latest/USD"  # Latest API host (for the most recent exchange rates)
-
+    
 # # Testing the CONSTANTS by printing the values
 # if __name__ == "__main__":
 #     print("Project root:", PROJECT_ROOT)
@@ -45,9 +26,7 @@ LATEST_API_URL = "https://open.er-api.com/v6/latest/USD"  # Latest API host (for
 # ==========================================
 
 def get_historical_dates():
-    """
-    Generate the previous 60 complete calendar days using the Lagos timezone.
-    """
+    """ Generate the previous 60 complete calendar days using the Lagos timezone."""
     today = datetime.now(LAGOS_TIMEZONE).date()          # Get today's date in Lagos
     historical_dates = []                                # Create an empty list to store our dates
 
@@ -73,9 +52,7 @@ def get_historical_dates():
 # ==========================================
 
 def build_historical_url(base_currency, historical_date, use_fallback=False):
-    """
-    Build the historical API URL for one date and base currency.
-    """
+    """ Build the historical API URL for one date and base currency. """
     date_string = historical_date.strftime("%Y-%m-%d") # Convert date to YYYY-MM-DD format
     currency = base_currency.lower()                   # Convert currency code to lowercase
 
@@ -103,9 +80,7 @@ def build_historical_url(base_currency, historical_date, use_fallback=False):
 # ==========================================
 
 def download_historical_data(base_currency, historical_date):
-    """
-    Download historical exchange-rate data. Try the primary API first, then the fallback API.
-    """
+    """ Download historical exchange-rate data. Try the primary API first, then the fallback API. """
 
     # Try the primary API first, then the fallback
     for use_fallback in [False, True]:
@@ -146,9 +121,7 @@ def download_historical_data(base_currency, historical_date):
 # ==========================================
 
 def save_historical_data(base_currency, historical_date, raw_data):
-    """
-    Save the original API response in the Bronze layer.
-    """
+    """ Save the original API response in the Bronze layer. """
     date_string = historical_date.strftime("%Y-%m-%d")    # Convert date to YYYY-MM-DD format
 
     # Build the file path using the currency and date
@@ -180,7 +153,7 @@ def save_historical_data(base_currency, historical_date, raw_data):
 # ==========================================
 
 def extract_historical_data():
-    """Download and save historical exchange rates for all dates and base currencies."""
+    """ Download and save historical exchange rates for all dates and base currencies."""
     
     historical_dates = get_historical_dates()        # Get the past 60 complete calendar dates
     # Keep track of successful and failed downloads
