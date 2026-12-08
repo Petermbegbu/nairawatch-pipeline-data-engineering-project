@@ -1,16 +1,14 @@
-# ==========================================
 # 1. IMPORTS
-# ==========================================
-
-from datetime import datetime, timedelta
+import json
 import requests
-from src.config import ( BASE_CURRENCIES, BRONZE_DIR, FALLBACK_API_URL, HISTORICAL_DAYS, 
-                         LAGOS_TIMEZONE, LATEST_API_URL, PRIMARY_API_URL)
+import pandas as pd
+from datetime import datetime, timedelta, timezone
+# 1. GET ALL PROJECT CONFIGURATION AND CONSTANTS
+from src.config import ( BASE_CURRENCIES, BRONZE_DIR, FALLBACK_API_URL, HISTORICAL_DAYS, get_date_range, 
+                         LAGOS_TIMEZONE, LATEST_API_URL, PRIMARY_API_URL, TARGET_CURRENCY)
+start_date, end_date = get_date_range()          
 
-# ==========================================
-# 2. PROJECT CONFIGURATION AND CONSTANTS
-# ==========================================
-    
+
 # # Testing the CONSTANTS by printing the values
 # if __name__ == "__main__":
 #     print("Project root:", PROJECT_ROOT)
@@ -21,9 +19,7 @@ from src.config import ( BASE_CURRENCIES, BRONZE_DIR, FALLBACK_API_URL, HISTORIC
 #     print("Lagos timezone:", LAGOS_TIMEZONE)
 
 
-# ==========================================
 # 3. CALCULATE HISTORICAL DATES
-# ==========================================
 
 def get_historical_dates():
     """ Generate the previous 60 complete calendar days using the Lagos timezone."""
@@ -47,20 +43,15 @@ def get_historical_dates():
 
 
 
-# ==========================================
 # 4. HISTORICAL API URL BUILDER 
-# ==========================================
 
 def build_historical_url(base_currency, historical_date, use_fallback=False):
     """ Build the historical API URL for one date and base currency. """
+
     date_string = historical_date.strftime("%Y-%m-%d") # Convert date to YYYY-MM-DD format
     currency = base_currency.lower()                   # Convert currency code to lowercase
-
-    # Select the API host
-    url_template = FALLBACK_API_URL if use_fallback else PRIMARY_API_URL
-
-    # Insert the date and currency into the URL
-    url = url_template.format( date=date_string, base=currency )
+    url_template = FALLBACK_API_URL if use_fallback else PRIMARY_API_URL   # Select the API host
+    url = url_template.format( date=date_string, base=currency )  # Insert the date and currency into the URL
 
     return url
 
@@ -75,9 +66,7 @@ def build_historical_url(base_currency, historical_date, use_fallback=False):
 
 
 
-# ==========================================
 # 5. DOWNLOAD HISTORICAL DATA
-# ==========================================
 
 def download_historical_data(base_currency, historical_date):
     """ Download historical exchange-rate data. Try the primary API first, then the fallback API. """
@@ -91,7 +80,6 @@ def download_historical_data(base_currency, historical_date):
             print(f"Requesting: {url}")
             response = requests.get(url, timeout=30)   # Send the HTTP request
             response.raise_for_status()                # Check whether the request was successful
-
             return response.content, url               # Return the response and the URL used
 
         except requests.RequestException as error:
@@ -105,20 +93,17 @@ def download_historical_data(base_currency, historical_date):
 
 
 # # Test downloading one historical currency response
-# test_date = get_historical_dates()[0]
-
-# raw_data, source_url = download_historical_data("USD", test_date)
-
-# print("\nDownload successful!")
-# print("Source URL:", source_url)
-# print("Downloaded bytes:", len(raw_data))
-# print(f"First 200 characters:\n{raw_data[:200].decode("utf-8")}")
-
+# if __name__ == "__main__":
+#     test_date = get_historical_dates()[0]
+#     raw_data, source_url = download_historical_data("USD", test_date)
+#     print("\nDownload successful!")
+#     print("Source URL:", source_url)
+#     print("Downloaded bytes:", len(raw_data))
+#     print(f"First 200 characters:\n{raw_data[:200].decode("utf-8")}")
 
 
-# ==========================================
+
 # 6. SAVE RAW HISTORICAL DATA
-# ==========================================
 
 def save_historical_data(base_currency, historical_date, raw_data):
     """ Save the original API response in the Bronze layer. """
@@ -148,21 +133,19 @@ def save_historical_data(base_currency, historical_date, raw_data):
 
 
 
-# ==========================================
 # 7. EXTRACT ALL HISTORICAL DATA
-# ==========================================
 
 def extract_historical_data():
     """ Download and save historical exchange rates for all dates and base currencies."""
-    
     historical_dates = get_historical_dates()        # Get the past 60 complete calendar dates
+
     # Keep track of successful and failed downloads
-    successful_downloads = 0
+    failed_records = []
     failed_downloads = 0
+    successful_downloads = 0
 
     # Go through each historical date
     for historical_date in historical_dates:
-
         for base_currency in BASE_CURRENCIES:                    # Download data for each base currency
             try:
                 print(f"\nProcessing {base_currency} for {historical_date}")
@@ -174,25 +157,26 @@ def extract_historical_data():
                 saved_file = save_historical_data(base_currency, historical_date, raw_data)
                 successful_downloads += 1
 
-                print(f"Saved successfully: {saved_file}")
+                print(f"Saved successfully: {saved_file.name}")
             except Exception as error:
                 # Record the failure and continue with the next currency
                 failed_downloads += 1
+                failed_records.append({historical_date, base_currency})
 
-                print( f"FAILED: {base_currency} for {historical_date}: {error}")
+                print(f"FAILED: {base_currency} for {historical_date}: {error}")
 
     # Display the final extraction summary
     print("\n========== EXTRACTION SUMMARY ==========")
     print(f"Successful downloads: {successful_downloads}")
     print(f"Failed downloads: {failed_downloads}")
+    print(f"failed_records: {failed_records}")
     print(f"Total attempted: {successful_downloads + failed_downloads}")
 
 
 
 
-# ==========================================
+
 # 8. DOWNLOAD LATEST EXCHANGE RATES
-# ==========================================
 
 def download_latest_data():
     """ Download the latest exchange rates from ExchangeRate-API."""
@@ -211,9 +195,7 @@ def download_latest_data():
 
 
 
-# ==========================================
 # 9. SAVE LATEST EXCHANGE RATES
-# ==========================================
 
 def save_latest_data(raw_data):
     """ Save the original latest API response in the Bronze layer. """
@@ -230,9 +212,7 @@ def save_latest_data(raw_data):
 
 
 
-# ==========================================
 # 10. EXTRACT LATEST EXCHANGE RATES
-# ==========================================
 
 def extract_latest_data():
     """ Download and save today's latest exchange rates. """
@@ -245,15 +225,133 @@ def extract_latest_data():
     return saved_file
 
 
+# 11. READ HISTORICAL BRONZE DATA
+def read_historical_bronze_data():
+    """Read saved historical JSON files and extract their exchange rates."""
+    bronze_historical_files = []
+    historical_records_list = []
+
+    for base_currency in BASE_CURRENCIES:
+        historical_files = sorted((BRONZE_DIR / f"historical/{base_currency}").glob("*.json"))
+
+        for file_path in historical_files:
+            file_date = datetime.strptime( file_path.stem, "%Y-%m-%d").date()  # Convert the filename into a date
+            if start_date <= file_date <= end_date:             # Keep only files within the 60-day period
+                bronze_historical_files.append((base_currency, file_path))    
+
+    for base_currency, file in bronze_historical_files:
+        with open(file, "r") as json_file:
+            raw_data = json.load(json_file)
+
+        rate_date = raw_data["date"]
+        currency = base_currency.lower()
+        exchange_rate = float(raw_data[currency][TARGET_CURRENCY.lower()])
+        # Use the file's modification time as the extraction timestamp
+        extracted_at = datetime.now(LAGOS_TIMEZONE).replace(second=0, microsecond=0)
+
+        historical_records_list.append({
+            "rate_date": rate_date,
+            "base_currency": base_currency,
+            "target_currency": TARGET_CURRENCY,
+            "exchange_rate": exchange_rate,
+            "source": "historical_api",
+            "extracted_at": extracted_at
+        })
+
+    return historical_records_list
 
 
-# ==========================================
-# 11. RUN EXTRACTION WHEN FILE IS EXECUTED
-# ==========================================
+# 12. READ LATEST BRONZE DATA
+def read_latest_bronze_data():
+    """Read the saved latest JSON file and extract exchange rates."""
 
-if __name__ == "__main__":
-    # Extract historical exchange rates
+    latest_folder = BRONZE_DIR / "latest"
+    latest_files = sorted(latest_folder.glob("*.json"))
+
+    if not latest_files:
+        raise FileNotFoundError("No latest Bronze files found.")
+
+    latest_file = latest_files[-1]
+
+    with open(latest_file, "r") as json_file:
+        raw_data = json.load(json_file)
+
+    if raw_data.get("result") != "success":
+        raise ValueError("Latest API extraction was unsuccessful.")
+
+    if raw_data.get("base_code") != "USD":
+        raise ValueError("Expected USD as the latest API base currency.")
+
+    rates = raw_data["rates"]
+
+    usd_to_ngn = float(rates["NGN"])
+    rate_date = ( pd.to_datetime(raw_data["time_last_update_utc"], utc=True).tz_convert(LAGOS_TIMEZONE).date())
+    extracted_at = datetime.now(LAGOS_TIMEZONE).replace(second=0, microsecond=0)
+
+    latest_records_list = []
+
+    for currency in BASE_CURRENCIES:
+        if currency == "USD":
+            exchange_rate = usd_to_ngn
+        else:
+            exchange_rate = usd_to_ngn / float(rates[currency])
+
+        latest_records_list.append({
+            "rate_date": rate_date,
+            "base_currency": currency,
+            "target_currency": TARGET_CURRENCY,
+            "exchange_rate": exchange_rate,
+            "source": "latest_api",
+            "extracted_at": extracted_at
+        })
+
+    return latest_records_list
+
+
+
+# 13. COMBINE BRONZE DATA
+def create_bronze_dataframe():
+    """Combine historical and latest exchange rates into one DataFrame."""
+
+    latest_records_list = read_latest_bronze_data()
+    historical_records_list = read_historical_bronze_data()
+
+    all_records_list = latest_records_list + historical_records_list 
+    bronze_raw_rates_df = pd.DataFrame(all_records_list)
+    # convert date columns to a consistent pandas datetime
+    bronze_raw_rates_df["rate_date"] = pd.to_datetime(bronze_raw_rates_df["rate_date"])
+    bronze_raw_rates_df["extracted_at"] = pd.to_datetime(bronze_raw_rates_df["extracted_at"], utc=True )
+
+    return bronze_raw_rates_df
+
+
+# 14. SAVE BRONZE DATAFRAME
+def save_bronze_dataframe(bronze_raw_rates_df):
+    """Save combined historical and latest data as a Bronze Parquet file."""
+
+    bronze_file = BRONZE_DIR / "bronze_raw_rates.parquet"
+    bronze_raw_rates_df.to_parquet( bronze_file, engine="pyarrow", index=False )
+    print(f"Bronze DataFrame saved successfully to: {bronze_file}")
+
+    return bronze_file
+
+
+
+# 15. CREATE run_bronze_pipeline()
+def run_bronze_pipeline():
     extract_historical_data()
-
-    # Extract today's latest exchange rates
     extract_latest_data()
+    bronze_raw_rates_df = create_bronze_dataframe()
+    save_bronze_dataframe(bronze_raw_rates_df)
+
+    print("\n========== BRONZE DATA SUMMARY ==========")
+    print(bronze_raw_rates_df.head())
+    print("\nShape:", bronze_raw_rates_df.shape)
+    print("\nbronze_raw_rates_df info:")
+    print(bronze_raw_rates_df.info())
+
+
+
+# 15. RUN BRONZE PIPELINE
+if __name__ == "__main__":
+    run_bronze_pipeline()
