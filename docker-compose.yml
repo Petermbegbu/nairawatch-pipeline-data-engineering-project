@@ -5,6 +5,11 @@ name: nairawatch_compose  # docker-compose project name
 x-airflow-common: &airflow-common
   image: nairawatch-image:0.1   # Custom image built from Dockerfile
 
+  # Build the custom Airflow image from the project Dockerfile.
+  build:
+    context: .
+    dockerfile: Dockerfile
+
   environment: &airflow-common-env
     # Airflow uses LocalExecutor to run tasks
     AIRFLOW__CORE__EXECUTOR: LocalExecutor    
@@ -47,10 +52,7 @@ x-airflow-common: &airflow-common
       condition: service_healthy
 
 
-
-
 services:
-
   # PostgreSQL database server
   postgres:
     image: postgres:16
@@ -66,18 +68,51 @@ services:
     # so that it is not lost when the container is stopped or removed. 
     # (This is also bind mount, but happens during postgres container creation)
     volumes:
-      - postgres_data:/var/lib/postgresql/data  # Persist PostgreSQL data (data flows both ways between the host and the container)
+      - pg_persisted_data:/var/lib/postgresql/data  # Persist PostgreSQL data (data flows both ways between the host and the container)
       - ./sql/init.sql:/docker-entrypoint-initdb.d/01-init.sql:ro  # Initialize the database with our custom SQL script (data flows one way, left-to-right, from the host to the container, ro read-only)
+      - ./sql:/sql:ro     # Make the sql path to be available in the postgres container
 
     # The 'healthcheck' option allows Docker to check if the PostgreSQL service is healthy and ready to accept connections.
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${AIRFLOW_POSTGRES_DB}"]
       interval: 10s        # Check every 10 seconds
       timeout: 5s          # Wait up to 5 seconds for a response
       start_period: 0s     # Wait 0 seconds before starting health checks (the 1st or 2nd check should pass before hitting 5 retries.)
       retries: 5           # Retry up to 5 times before considering the service unhealthy
 
     restart: unless-stopped     # Restart the PostgreSQL service on crash or reboot, but not when explicitly stopped.
+
+  
+  
+  # Initialize NairaWatch database tables
+  nairawatch-init:
+    image: postgres:16
+    environment:
+      PGPASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - ./sql:/sql:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: ["/bin/bash", "-c"]
+    command:
+      - |
+        # Check whether the NairaWatch database exists.
+        DB_EXISTS=$$(psql -h postgres -U ${POSTGRES_USER} -d ${AIRFLOW_POSTGRES_DB} -tAc "SELECT 1 FROM pg_database WHERE datname = '${NAIRAWATCH_POSTGRES_DB}'")
+
+        # Stop initialization if the database does not exist.
+        if [ "$$DB_EXISTS" != "1" ]; then
+          echo "ERROR: Database ${NAIRAWATCH_POSTGRES_DB} does not exist."
+          exit 1
+        fi
+
+        # Execute schema.sql against the NairaWatch database.
+        echo "Database exists. Creating NairaWatch schemas and tables..."
+        psql -v ON_ERROR_STOP=1 -h postgres -U ${POSTGRES_USER} -d ${NAIRAWATCH_POSTGRES_DB} -f /sql/schema.sql
+
+        # Confirm successful initialization.
+        echo "NairaWatch database initialization completed."
+    restart: "no"
 
 
 
@@ -89,7 +124,11 @@ services:
       - -c                      # Tells bash to execute the next commands
       - airflow db migrate      # This creates or updates the required database structures.
     restart: "no"               # Do not restart this service automatically, as it is a one-time initialization task.
-
+    depends_on:
+      postgres:
+        condition: service_healthy
+      nairawatch-init:
+        condition: service_completed_successfully
 
 
   # Airflow web interface and API
@@ -136,4 +175,4 @@ services:
 
 # Persistent PostgreSQL storage (named volume)
 volumes: 
-  postgres_data:                # This is a docker managed persistent volume (known as a named volume) that will store PostgreSQL data, ensuring that it is not lost when the container is stopped or removed.
+  pg_persisted_data:     # This is a docker managed persistent volume (known as a named volume) that will store PostgreSQL data, ensuring that it is not lost when the container is stopped or removed.
