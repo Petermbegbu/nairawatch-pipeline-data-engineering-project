@@ -144,7 +144,7 @@ def calculate_volatility(silver_df):
     volatility_df = pd.DataFrame(summary_records)
 
     # Display the results.
-    print("\n========== AVG DAILY % CHANGE AND VOLATILITY  ==========")
+    print("\n========== CALCULATED VOLATILITY  ==========")
     print("volatility dataframe:\n", volatility_df)
 
     # Return the summary DataFrame.
