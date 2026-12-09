@@ -69,7 +69,8 @@ def remove_duplicates(silver_df):
 
 # 6. CHECK AND FILL MISSING DATE IF ANY
 def fill_missing_dates(silver_df):
-    expected_dates = pd.date_range( start=start_date, end=end_date, freq="D" )
+    end_date = silver_df["rate_date"].max()              # change the end date
+    expected_dates = pd.date_range( start=start_date, end=end_date , freq="D" )
     filled_data = []
 
     for currency in BASE_CURRENCIES:
@@ -94,6 +95,7 @@ def fill_missing_dates(silver_df):
         # Forward-fill missing exchange rates first, then back fill if the first exchange rate value is Null
         new_currency_df["exchange_rate"] = (new_currency_df["exchange_rate"].ffill().bfill()) 
 
+        new_currency_df.loc[new_currency_df["is_imputed"], "source"] = "imputed"
         # Restore other currency columns by removing null values
         new_currency_df["base_currency"] = currency               
         new_currency_df["target_currency"] = TARGET_CURRENCY
@@ -142,14 +144,14 @@ def read_silver_data():
     return silver_df
 
 
-# 9. RUN TRANSFORMATION PIPELINE
-
-def run_transformation_pipeline():
+# 9. CREATE SILVER PIPELINE
+def run_silver_pipeline():
     bronze_df = read_bronze_data()
     silver_df = standardise_bronze_data(bronze_df)
     silver_df = remove_duplicates(silver_df)
     silver_df = fill_missing_dates(silver_df)
     silver_df = validate_exchange_rates(silver_df)       # Flag suspicious exchange rates
+    
     if save_silver_data(silver_df):
         saved_silver_df = read_silver_data()
 
@@ -168,6 +170,6 @@ def run_transformation_pipeline():
         raise RuntimeError("Failed to save Silver data.")
 
 
-# 10. RUN ENTIRE PIPELINE
+# 10. RUN ENTIRE SILVER PIPELINE
 if __name__ == "__main__":
-    run_transformation_pipeline()
+    run_silver_pipeline()
