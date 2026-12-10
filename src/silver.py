@@ -1,10 +1,12 @@
 # 1. IMPORTS
 import pandas as pd
 from src.config import ( BASE_CURRENCIES, BRONZE_DIR, SILVER_DIR, TARGET_CURRENCY, get_date_range )
+# Import the Silver validation function.
+from src.validate import validate_silver_data
+
 start_date, end_date = get_date_range()
 
 # 2. READ BRONZE DATA
-
 def read_bronze_data():
     """Read the combined Bronze exchange-rate DataFrame."""
     bronze_file = BRONZE_DIR / "bronze_raw_rates.parquet"
@@ -109,8 +111,8 @@ def fill_missing_dates(silver_df):
     
 
 
-# 7. VALIDATE AND FLAG SUSPICIOUS EXCHANGE RATES
-def validate_exchange_rates(silver_df):
+# 7. FLAG SUSPICIOUS EXCHANGE RATES
+def suspicious_rates(silver_df):
     # Sort by base_currency and date
     silver_df = silver_df.sort_values(["base_currency", "rate_date"])
 
@@ -150,8 +152,9 @@ def run_silver_pipeline():
     silver_df = standardise_bronze_data(bronze_df)
     silver_df = remove_duplicates(silver_df)
     silver_df = fill_missing_dates(silver_df)
-    silver_df = validate_exchange_rates(silver_df)       # Flag suspicious exchange rates
-    
+    silver_df = suspicious_rates(silver_df)       # Flag suspicious exchange rates  
+    validate_silver_data(silver_df)          # Validate silver dataframe before saving to silver layer
+
     if save_silver_data(silver_df):
         saved_silver_df = read_silver_data()
 

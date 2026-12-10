@@ -76,7 +76,7 @@ def load_data_to_postgres():
             )
 
             # Print the number of records loaded into the table.
-            print(f"Loaded {len(dataframe)} records into " f"{schema}.{table}")
+            print(f"Loaded {len(dataframe)} records into {schema}.{table}")
 
     # Close the database engine after loading.
     engine.dispose()

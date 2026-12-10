@@ -6,6 +6,8 @@ from datetime import datetime, timedelta, timezone
 # 1. GET ALL PROJECT CONFIGURATION AND CONSTANTS
 from src.config import ( BASE_CURRENCIES, BRONZE_DIR, FALLBACK_API_URL, HISTORICAL_DAYS, get_date_range, 
                          LAGOS_TIMEZONE, LATEST_API_URL, PRIMARY_API_URL, TARGET_CURRENCY)
+from src.validate import validate_bronze_data
+
 start_date, end_date = get_date_range()          
 
 
@@ -341,14 +343,15 @@ def save_bronze_dataframe(bronze_raw_rates_df):
 def run_bronze_pipeline():
     extract_historical_data()
     extract_latest_data()
-    bronze_raw_rates_df = create_bronze_dataframe()
-    save_bronze_dataframe(bronze_raw_rates_df)
+    bronze_df = create_bronze_dataframe()
+    validate_bronze_data(bronze_df)            # Validate Bronze DataFrame before saving
+    save_bronze_dataframe(bronze_df)           # Save to the bronze layer
 
     print("\n========== BRONZE DATA SUMMARY ==========")
-    print(bronze_raw_rates_df.head())
-    print("\nShape:", bronze_raw_rates_df.shape)
+    print(bronze_df.head())
+    print("\nShape:", bronze_df.shape)
     print("\nbronze_raw_rates_df info:")
-    print(bronze_raw_rates_df.info())
+    print(bronze_df.info())
 
 
 

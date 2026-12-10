@@ -1,7 +1,8 @@
 # IMPORTS
 import pandas as pd
 from src.config import SILVER_DIR, TARGET_CURRENCY, GOLD_DIR
-
+# Import the Gold data validation function.
+from src.validate import validate_gold_data
 
 # READ SILVER DATA
 def read_silver_data():
@@ -208,7 +209,8 @@ def read_gold_data():
 def run_gold_pipeline():
     silver_df = read_silver_data()               # Read the cleaned Silver data.
     gold_df = merge_all_dataframes(silver_df)    # Merge all dataframes that was created.
-    
+    validate_gold_data(gold_df)          # Validate the Gold summary before saving it.
+
     if save_gold_data(gold_df):
         read_gold_data()
     else:
