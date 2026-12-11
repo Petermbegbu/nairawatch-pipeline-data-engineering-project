@@ -130,10 +130,10 @@ def calculate_volatility(silver_df):
 
         currency_df = currency_df.sort_values("rate_date")      # Sort records in ascending order.
         # Calculate the % change from the previous day's rate.
-        currency_df["daily_%_change"] = (currency_df["exchange_rate"].pct_change(fill_method=None) * 100)
+        currency_df["daily_pct_change"] = (currency_df["exchange_rate"].pct_change(fill_method=None) * 100)
 
         # Calculate volatility using the standard deviation of all daily percentage changes, including imputed values.
-        volatility = currency_df["daily_%_change"].std()
+        volatility = currency_df["daily_pct_change"].std()
 
         # Store the latest change and volatility for this currency.
         summary_records.append({
