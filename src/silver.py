@@ -159,7 +159,7 @@ def run_silver_pipeline():
         saved_silver_df = read_silver_data()
 
         print("\n========== SILVER PIPELINE SUMMARY ==========")
-        print("Total records:", len(saved_silver_df))
+        print("saved_silver_df:", saved_silver_df.info())
         print("\nRecords per currency:")
         print(saved_silver_df["base_currency"].value_counts())
 

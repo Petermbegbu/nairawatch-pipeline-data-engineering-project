@@ -199,7 +199,6 @@ WHERE ABS(daily_pct_change) > 2          -- Filter value where movement is large
 ORDER BY rate_date, base_currency;
 
 
-
 -- =====================================================
 -- BUSINESS QUESTION 5:
 -- Which currency has been the most volatile over the period?

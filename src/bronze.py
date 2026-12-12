@@ -232,13 +232,14 @@ def read_historical_bronze_data():
     """Read saved historical JSON files and extract their exchange rates."""
     bronze_historical_files = []
     historical_records_list = []
+    latest_rate_date = read_latest_bronze_data()[0]["rate_date"]
 
     for base_currency in BASE_CURRENCIES:
         historical_files = sorted((BRONZE_DIR / f"historical/{base_currency}").glob("*.json"))
 
         for file_path in historical_files:
             file_date = datetime.strptime( file_path.stem, "%Y-%m-%d").date()  # Convert the filename into a date
-            if start_date <= file_date <= end_date:             # Keep only files within the 60-day period
+            if start_date <= file_date <= end_date and file_date < latest_rate_date:  # Keep only files within the 60-day period
                 bronze_historical_files.append((base_currency, file_path))    
 
     for base_currency, file in bronze_historical_files:
@@ -343,7 +344,7 @@ def save_bronze_dataframe(bronze_raw_rates_df):
 def run_bronze_pipeline():
     extract_historical_data()
     extract_latest_data()
-    bronze_df = create_bronze_dataframe()
+    bronze_df = create_bronze_dataframe()    
     validate_bronze_data(bronze_df)            # Validate Bronze DataFrame before saving
     save_bronze_dataframe(bronze_df)           # Save to the bronze layer
 

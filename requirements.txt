@@ -17,4 +17,7 @@ tzdata
 # Engine used for saving dataframe data to parquet
 pyarrow
 
+#sqlparse is used to separate SQL statements.
+sqlparse
+
 ## Note: No specific version numbers are specified to allow docker to use the most compatible versions.
