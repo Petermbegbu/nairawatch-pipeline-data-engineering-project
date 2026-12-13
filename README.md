@@ -25,6 +25,10 @@ Apache Airflow orchestrates the daily pipeline execution.
 
 ![Medallion Architecture](images/Architecture.png)
 
+## Airflow Orchestration
+
+![Airflow](images/Airflow_Orchestration.png)
+
 ## Database
 
 The PostgreSQL database is `nairawatch_db`, with three schemas:

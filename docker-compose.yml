@@ -58,7 +58,7 @@ services:
     image: postgres:16
 
     ports:
-      - "${POSTGRES_HOST_PORT}:${POSTGRES_PORT}"
+      - "${POSTGRES_HOST_PORT}:${POSTGRES_PORT}"  # pgadmin host port:docker postgres port
 
     # PostgreSQL creates a database for airflow using these environment variables. 
     # The database name, user, and password are defined in the .env file.
