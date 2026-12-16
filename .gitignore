@@ -8,12 +8,12 @@ __pycache__/
 venv/
 
 # Runtime data and logs (keep folder structure with .gitkeep files)
-data/bronze/*
-!data/bronze/.gitkeep
-data/silver/*
-!data/silver/.gitkeep
-data/gold/*
-!data/gold/.gitkeep
+# data/bronze/*
+# !data/bronze/.gitkeep
+# data/silver/*
+# !data/silver/.gitkeep
+# data/gold/*
+# !data/gold/.gitkeep
 logs/*
 !logs/.gitkeep
 
